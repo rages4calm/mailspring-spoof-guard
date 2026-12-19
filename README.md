@@ -26,6 +26,26 @@ Settings — online reputation, auto-move to Spam, and one-time inbox cleanup:
 
 ![Settings: automation](images/settings-automove.png)
 
+## What's new in 0.3
+
+- **QR codes inside images are read.** QR phishing ("quishing") hides the link in a
+  picture, so there is nothing for a link checker to see, and the victim opens it on a phone
+  away from any protection. Spoof Guard now finds QR codes in attached images, inline
+  (`cid:`) images and base64 images embedded in the HTML. It reads them on your computer and
+  judges where they lead like any other link: free hosting, look-alike brands, punycode,
+  abused TLDs, redirects and blocklists. A QR code to the sender's own website is left
+  alone, and so are non-link codes such as Wi-Fi details. Remote images are never
+  downloaded, because fetching them would tell the sender you opened the mail.
+- **ARC chains are verified, not just read.** Forwarding and mailing lists break SPF and
+  often DKIM, so genuine list mail fails DMARC. ARC (RFC 8617) lets each forwarder sign a
+  record of what it saw. Spoof Guard now checks every ARC-Seal and the newest
+  ARC-Message-Signature cryptographically. It believes the record only when the forwarders
+  are trusted: major providers (Google, Microsoft, Yahoo, Apple, Fastmail, Zoho, Proton,
+  groups.io, Mimecast, Proofpoint), your own domains, or domains on your allow-list. Then
+  forwarded mail that passed at the source stays green. An attacker who seals a spoof with
+  their own valid key gains nothing, and a chain whose signatures don't verify on a
+  DMARC-failing message is flagged as forged.
+
 ## What's new in 0.2
 
 - **It verifies SPF, DKIM and DMARC itself.** Earlier versions trusted whatever
@@ -65,7 +85,9 @@ Settings — online reputation, auto-move to Spam, and one-time inbox cleanup:
 as a cross-check):**
 - SPF / DKIM / DMARC pass / fail / softfail, computed by the plugin from DNS
 - **Alignment** — does the domain that actually authenticated match the visible `From:`?
-- ARC seal (trusted forwarding, so legit mailing-list mail isn't punished)
+- **ARC** (forwarded and mailing-list mail): the chain is verified cryptographically, and a
+  trusted forwarder's record that the original passed is honoured, so legit list mail isn't
+  punished. A forged chain is flagged.
 - **Survives host rewrites** — if your host tags the subject (`{Disarmed}`) or rewrites the
   body, DKIM is retried with the original subject, and a signature whose headers verify but
   whose body was changed is reported as "headers verified" rather than as a forgery
@@ -102,7 +124,8 @@ as a cross-check):**
 - Fake-invoice / billing language
 - Links whose visible text lies about their real destination, raw-IP URLs, punycode URLs,
   `@`-obfuscated URLs, URL shorteners, and links to **abuse-prone TLDs** (`.click`, `.top`, `.zw`, …)
-- **Quishing** (QR-code phishing)
+- **Quishing** (QR-code phishing): QR codes in images are read and their destination
+  checked, and QR codes drawn with HTML table cells or text blocks are flagged
 - Dangerous attachments, deceptive double extensions (`invoice.pdf.exe`), and
   **HTML/SVG "page-as-a-file" attachments** (a fast-rising 2026 phishing vector) —
   true attachments only; inline `cid:` images/logos in newsletters are not flagged
@@ -191,6 +214,8 @@ Open **Preferences → Spoof Guard**:
     message content is sent anywhere.
   - *Compare against my contacts* (on by default) — flags a known contact's name on a
     stranger's address. Uses Mailspring's local contact list only.
+  - *Read QR codes in images* (on by default) — decodes QR codes in the message's own
+    images, on your computer.
   - *Show warning icons in the thread list* (on by default).
 - **On-device AI second opinion** — see below.
 - **Online reputation checks** — see below.
@@ -281,8 +306,12 @@ the expected risk level and signals, then `test/v2.js`, which covers the local D
 DMARC verifier (against messages signed by an independent DKIM library, stored in
 `test/fixtures/`), forged authentication headers, the 2025–2026 techniques, and a set of
 false-positive guards (authenticated newsletters, genuine Microsoft mail, a small business
-with a phone number in its signature). DNS is served from a fake zone, so the tests run
-offline.
+with a phone number in its signature). Last, `test/v3.js` covers ARC and QR codes. The ARC
+chains were built by an independent implementation (mailauth), and its verdicts are checked
+against ours. They cover a list forward, two hops, an attacker-sealed spoof, and tampering.
+The QR side covers the PNG decoder across every colour type, bit depth, filter and
+interlacing, plus QR codes in attachments, inline images and data: URIs. DNS is served from
+a fake zone, so the tests run offline.
 
 To tune detection, edit the weights in `lib/analyzer/scoring.js` — all scoring lives there.
 
@@ -303,11 +332,18 @@ lib/
     thread-icon.js              the ⚠ in the thread list
     settings.js                 the Preferences > Spoof Guard tab
   verify/
-    index.js                    verifyMessage(parsed) -> {dkim, spf, dmarc, connectingIp}
+    index.js                    verifyMessage(parsed) -> {dkim, spf, dmarc, arc, connectingIp}
     dkim.js                     RFC 6376 / 8463 DKIM verification (RSA + Ed25519)
+    arc.js                      RFC 8617 ARC chain verification
     spf.js                      RFC 7208 SPF evaluation
     dmarc.js                    DMARC lookup + alignment
     resolver.js                 cached, time-limited DNS
+  qr/
+    scan.js                     find + read QR codes in a message's images
+    png.js                      PNG decoder (fallback, and what the tests use)
+    url.js                      which QR payloads are web links
+  vendor/
+    jsQR.js                     QR reader (jsQR 1.4.0, Apache-2.0, unmodified)
   analyzer/
     index.js                    analyze(rawSource, {accountEmail, accountName})
     mime.js                     raw .eml -> headers, text, html, attachments (byte-exact)
@@ -318,16 +354,14 @@ lib/
     heuristics-content.js       body / link / attachment signals
     scoring.js                  weights -> score, level, summary, recommendation
 styles/main.less                badge + detail panel styling
-test/run.js, test/v2.js         Node test harnesses
-test/fixtures/                  DKIM-signed sample messages
+test/run.js, v2.js, v3.js       Node test harnesses
+test/fixtures/                  DKIM-signed messages, ARC chains, QR images
 ```
 
 ## Roadmap
 
-- Decode QR codes in attached and inline images (today only QR codes drawn in HTML or text
-  are detected).
-- Verify ARC chains cryptographically, so forwarded mail can be trusted on proof rather
-  than on the forwarder's word.
+- Read QR codes in PDF and Office attachments (images only today).
+- A settings list for extra trusted ARC forwarders.
 - Per-account settings (different trust lists per mailbox).
 - Optional URL-reputation lookups (abuse.ch URLhaus) for malware links.
 
@@ -342,6 +376,8 @@ All analysis runs locally. Email content never leaves your machine.
   domains — never message content — to public DNS blocklists.
 - **The on-device AI** (off unless you use it) runs on Mailspring's local model and refuses
   to run if Mailspring is set to a remote AI backend.
+- **QR codes** are read from images already inside the message. Remote images are never
+  fetched.
 - Raw messages are fetched into a private temporary folder under a random file name and
   deleted right after parsing.
 
@@ -354,6 +390,9 @@ verify important messages independently. Provided "as is" with no warranty (see 
 ## License
 
 [MIT](LICENSE)
+
+Bundles [jsQR](https://github.com/cozmo/jsQR) 1.4.0 by Cosmo Wolfe, unmodified, under the
+Apache License 2.0 (`lib/vendor/jsQR.LICENSE`).
 
 ## Contributing
 
