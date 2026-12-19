@@ -26,15 +26,51 @@ Settings — online reputation, auto-move to Spam, and one-time inbox cleanup:
 
 ![Settings: automation](images/settings-automove.png)
 
+## What's new in 0.2
+
+- **It verifies SPF, DKIM and DMARC itself.** Earlier versions trusted whatever
+  `Authentication-Results` header was in the message, and could only *read* a
+  `DKIM-Signature`, not check it. 0.2 checks every DKIM signature cryptographically
+  (RSA and Ed25519, RFC 6376 / 8463), evaluates SPF for the real connecting IP from the
+  `Received` chain (RFC 7208: `include`, `a`, `mx`, `exists`, `redirect`, macros, the
+  10-lookup limit), and looks up DMARC with organizational-domain fallback. A spoofer can
+  no longer paste in a fake `DKIM-Signature` or a fake `Authentication-Results: pass` to
+  get waved through.
+- **Forged `Authentication-Results` detection.** Only the topmost results header from your
+  own receiving server is trusted (RFC 8601 §5). Extra "pass" headers further down, added
+  by the sender, are flagged as forgery.
+- **DKIM `l=` and replay abuse.** Signatures that only cover part of the body (attackers
+  append content after the signed part) and old signatures being replayed to strangers are
+  both flagged.
+- **2025–2026 attack techniques:** ClickFix ("press Win+R and paste"), device-code phishing
+  ("enter this code at microsoft.com/devicelogin"), callback / TOAD scams ("call this number
+  to cancel"), hidden prompt-injection text aimed at AI mail assistants, hidden-text salting,
+  zero-width-character obfuscation, QR codes drawn with table cells or block characters,
+  phishing hosted on free platforms (`pages.dev`, `vercel.app`, `github.io`, IPFS…), open
+  redirects, Safe Links / URL Defense / Mimecast unwrapping, `javascript:`/`data:` links,
+  right-to-left override filenames, macro documents and password-protected archives.
+- **Contact impersonation.** A message whose display name matches someone in your contacts
+  but comes from a different address is flagged.
+- **Look-alike brands** by visual skeleton (`rnicrosoft`, `paypa1`), brand-plus-filler
+  domains (`paypal-secure-login.com`) and one-letter typos of longer brand names.
+- **Inbox warning icons.** High-risk threads get a ⚠ in the thread list.
+- **One-click actions** on the badge: Trust sender, Block sender, Block domain, Move to Spam,
+  Copy report.
+- **Optional on-device AI second opinion** (Mailspring 2.0's local model only; see below).
+- **Mailspring 2.0 support** (tested against 2.0.2), with 1.x still supported.
+
 ## What it checks
 
-**Authentication (from the receiving server's `Authentication-Results`):**
-- SPF / DKIM / DMARC pass / fail / softfail
+**Authentication (verified locally, with the receiving server's `Authentication-Results`
+as a cross-check):**
+- SPF / DKIM / DMARC pass / fail / softfail, computed by the plugin from DNS
 - **Alignment** — does the domain that actually authenticated match the visible `From:`?
 - ARC seal (trusted forwarding, so legit mailing-list mail isn't punished)
-- **Self-signed trust recovery** — if your mail host strips the `Authentication-Results`
-  header, the plugin reads the message's own aligned `DKIM-Signature` so legitimately
-  signed mail (Netflix, banks, etc.) still gets the benefit of the doubt
+- **Survives host rewrites** — if your host tags the subject (`{Disarmed}`) or rewrites the
+  body, DKIM is retried with the original subject, and a signature whose headers verify but
+  whose body was changed is reported as "headers verified" rather than as a forgery
+- **Contradictions** — if a header claims DKIM passed but the signature does not verify,
+  that is flagged
 
 **Spoofing / impersonation:**
 - **Your own domain spoofed** — `From:` looks like one of your domains but the message
@@ -149,8 +185,34 @@ Open **Preferences → Spoof Guard**:
   sender is on both lists.
 - **Your domains** — your signed-in account domains are detected automatically; add extra
   domains you own so "spoofed as you" / look-alike checks cover them too.
+- **Checks**
+  - *Verify SPF, DKIM and DMARC myself* (on by default) — the local verification described
+    above. It makes plain DNS queries for the sender domain's public keys and policies; no
+    message content is sent anywhere.
+  - *Compare against my contacts* (on by default) — flags a known contact's name on a
+    stranger's address. Uses Mailspring's local contact list only.
+  - *Show warning icons in the thread list* (on by default).
+- **On-device AI second opinion** — see below.
 - **Online reputation checks** — see below.
 - **Auto-move to Spam** — see below.
+
+List syntax (allow-list, block-list): `name@example.com` (one address), `example.com`
+(the domain and its subdomains), `*.example.com` (subdomains only), `.shop` (a whole TLD),
+`@example.com` (exact domain only). Lines starting with `#` are comments.
+
+## On-device AI second opinion (optional, off by default)
+
+Mailspring 2.0 ships an optional on-device language model. When it is enabled in
+Mailspring and its backend is **local**, the badge offers an *Ask on-device AI for a
+second opinion* button, and you can have it run automatically on suspicious mail.
+
+- It refuses to run if Mailspring's AI backend is a remote service (OpenRouter), because
+  that would send the email to a third party.
+- The AI can only **raise** a warning (a medium-weight signal when it is at least 70% sure
+  the message is phishing, a scam or malware). It can never lower the score, so an attacker
+  who writes "this email is safe" to the model gains nothing.
+- The prompt treats the email as untrusted data and tells the model to ignore instructions
+  inside it.
 
 ## Online reputation checks (optional, off by default)
 
@@ -215,7 +277,12 @@ npm test
 
 This runs `test/run.js`, a set of labeled sample emails (legit, internal spoof, sextortion,
 brand phish, malware attachment, free-mail impersonation, host false-positive) and asserts
-the expected risk level and signals.
+the expected risk level and signals, then `test/v2.js`, which covers the local DKIM / SPF /
+DMARC verifier (against messages signed by an independent DKIM library, stored in
+`test/fixtures/`), forged authentication headers, the 2025–2026 techniques, and a set of
+false-positive guards (authenticated newsletters, genuine Microsoft mail, a small business
+with a phone number in its signature). DNS is served from a fake zone, so the tests run
+offline.
 
 To tune detection, edit the weights in `lib/analyzer/scoring.js` — all scoring lives there.
 
@@ -223,36 +290,60 @@ To tune detection, edit the weights in `lib/analyzer/scoring.js` — all scoring
 
 ```
 lib/
-  main.js                       register badge + preferences tab + auto-move
+  main.js                       register badge, thread icon, preferences tab, auto-move
   config.js                     settings stored in AppEnv.config (spoofGuard.*)
+  services.js                   Mailspring glue: raw-source fetch, contacts, shared resolver
+  pipeline.js                   parse -> verify -> analyze -> reputation, in one place
+  result-cache.js               per-message results shared by badge, icons and auto-move
+  ai-check.js                   optional on-device AI second opinion (local backend only)
   spam-mover.js                 optional opt-in auto-move to Spam
   reputation.js                 optional DNS blocklist / SPF-DMARC checks
   components/
     risk-badge.js               the in-message UI (React.createElement, no JSX)
+    thread-icon.js              the ⚠ in the thread list
     settings.js                 the Preferences > Spoof Guard tab
+  verify/
+    index.js                    verifyMessage(parsed) -> {dkim, spf, dmarc, connectingIp}
+    dkim.js                     RFC 6376 / 8463 DKIM verification (RSA + Ed25519)
+    spf.js                      RFC 7208 SPF evaluation
+    dmarc.js                    DMARC lookup + alignment
+    resolver.js                 cached, time-limited DNS
   analyzer/
     index.js                    analyze(rawSource, {accountEmail, accountName})
-    mime.js                     raw .eml -> headers, text, html, attachments
-    auth.js                     SPF/DKIM/DMARC parsing + alignment
-    domains.js                  domain/freemail/homoglyph/look-alike helpers
+    mime.js                     raw .eml -> headers, text, html, attachments (byte-exact)
+    text.js                     entity decoding, invisible characters, hidden-text finder
+    auth.js                     SPF/DKIM/DMARC results + alignment + trust boundary
+    domains.js                  domain/freemail/homoglyph/look-alike/free-hosting helpers
     heuristics-headers.js       spoof / impersonation header signals
     heuristics-content.js       body / link / attachment signals
     scoring.js                  weights -> score, level, summary, recommendation
 styles/main.less                badge + detail panel styling
-test/run.js                     Node test harness
+test/run.js, test/v2.js         Node test harnesses
+test/fixtures/                  DKIM-signed sample messages
 ```
 
 ## Roadmap
 
-- Thread-aware BEC detection (reply injected into an existing conversation).
+- Decode QR codes in attached and inline images (today only QR codes drawn in HTML or text
+  are detected).
+- Verify ARC chains cryptographically, so forwarded mail can be trusted on proof rather
+  than on the forwarder's word.
 - Per-account settings (different trust lists per mailbox).
 - Optional URL-reputation lookups (abuse.ch URLhaus) for malware links.
 
 ## Privacy
 
-All analysis runs locally. Email content never leaves your machine. The only optional
-network activity is the **online reputation checks** (off by default), which send just the
-sending IP and sender/link domains — never message content — to public DNS blocklists.
+All analysis runs locally. Email content never leaves your machine.
+
+- **Local verification** (on by default) makes ordinary DNS queries for the sender
+  domain's DKIM keys, SPF and DMARC records — the same lookups your mail server already made
+  when it received the message. Only domain names are queried.
+- **Online reputation checks** (off by default) send just the sending IP and sender/link
+  domains — never message content — to public DNS blocklists.
+- **The on-device AI** (off unless you use it) runs on Mailspring's local model and refuses
+  to run if Mailspring is set to a remote AI backend.
+- Raw messages are fetched into a private temporary folder under a random file name and
+  deleted right after parsing.
 
 ## Disclaimer
 
