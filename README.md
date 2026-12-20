@@ -26,6 +26,17 @@ Settings — online reputation, auto-move to Spam, and one-time inbox cleanup:
 
 ![Settings: automation](images/settings-automove.png)
 
+## What's new in 0.3.1
+
+Authentication proves who sent a message, not that it is safe. A phisher who registers or
+hacks a domain passes SPF, DKIM and DMARC, and 0.3.0 let that pass switch off the content
+checks: a fake "your webmail is outdated and will be deactivated" notice scored 0/100.
+0.3.1 judges what the message asks for, whatever its authentication says. It catches fake
+mailbox and storage notices, senders posing as your mail provider or IT desk, advance-fee
+and loan scams, gift-card survey scams and "reply YES" SEO spam. Callback scams now score
+high. Notices from your own domains and from the company that hosts your mailbox are
+exempt. See [CHANGELOG.md](CHANGELOG.md).
+
 ## What's new in 0.3
 
 - **QR codes inside images are read.** QR phishing ("quishing") hides the link in a
@@ -306,12 +317,14 @@ the expected risk level and signals, then `test/v2.js`, which covers the local D
 DMARC verifier (against messages signed by an independent DKIM library, stored in
 `test/fixtures/`), forged authentication headers, the 2025–2026 techniques, and a set of
 false-positive guards (authenticated newsletters, genuine Microsoft mail, a small business
-with a phone number in its signature). Last, `test/v3.js` covers ARC and QR codes. The ARC
+with a phone number in its signature). Then `test/v3.js` covers ARC and QR codes. The ARC
 chains were built by an independent implementation (mailauth), and its verdicts are checked
 against ours. They cover a list forward, two hops, an attacker-sealed spoof, and tampering.
 The QR side covers the PNG decoder across every colour type, bit depth, filter and
 interlacing, plus QR codes in attachments, inline images and data: URIs. DNS is served from
-a fake zone, so the tests run offline.
+a fake zone, so the tests run offline. `test/v4.js` covers authenticated scams (fake
+webmail and storage notices, callback, advance-fee and gift-card scams) and the false alarms
+found while tuning them, all modelled on real mail.
 
 To tune detection, edit the weights in `lib/analyzer/scoring.js` — all scoring lives there.
 
@@ -354,7 +367,7 @@ lib/
     heuristics-content.js       body / link / attachment signals
     scoring.js                  weights -> score, level, summary, recommendation
 styles/main.less                badge + detail panel styling
-test/run.js, v2.js, v3.js       Node test harnesses
+test/run.js, v2.js to v4.js     Node test harnesses
 test/fixtures/                  DKIM-signed messages, ARC chains, QR images
 ```
 

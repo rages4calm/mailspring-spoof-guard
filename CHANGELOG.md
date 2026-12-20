@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.3.1 (2026-12-20)
+
+Authenticated scams. A phisher who owns the sending domain passes SPF, DKIM and DMARC, and
+0.3.0 then treated the message as trustworthy: a fake "webmail deactivation" notice scored
+0/100 and showed *Looks legitimate*. Authentication proves who sent a message, not that it is
+safe, so these new checks judge what the message asks for and are not cleared by a pass.
+
+- **Fake mailbox, webmail and storage notices** (`mailbox_phish`): "your mailbox is outdated
+  and will be deactivated", "storage full, emails can't be received", with a sign-in or
+  upgrade link to a site unrelated to the sender. Notices from your own domains and from the
+  company that hosts your mailbox (read from the newest `Received` header) are exempt.
+- **Posing as your mail provider or IT** (`admin_impersonation`): display names like
+  "Webmail Support", "Mail Admin", "IT Help Desk" from a domain that isn't yours or your host's.
+- **"Dear you@yourdomain.com"** (`greeting_uses_address`): greeting you by your email address.
+- **Advance-fee and loan scams** (`advance_fee_scam`): fund beneficiary, pending fund, power
+  of attorney, loan offers, "compensation program for scam victims".
+- **Gift-card survey scams** (`reward_scam`): "$1,000 McDonald's gift card for a survey" from
+  a domain that isn't the store.
+- **Callback scams** now score high (48, was 38), and "contact (+1 983) 220-2577" counts
+  as a call to action.
+- **Replies diverted to a second free-mail account** (`reply_to_other_freemail`) and
+  **"reply YES" SEO pitches from free-mail accounts** (`cold_pitch_spam`, spam rather than
+  phishing).
+- **Fixed false alarms:** the e-signature phrase matched inside "design"; crypto-exchange
+  price alerts were called extortion (now needs a threat or a wallet address); a Flickr
+  username with a dot ("leopc.lin") was read as a link domain.
+
+New tests: `test/v4.js` (17), built from real mail that 0.3.0 missed or misjudged.
+
 ## 0.3.0 (2026-12-19)
 
 - **QR codes in images are read.** The plugin scans attached, inline (`cid:`) and embedded
