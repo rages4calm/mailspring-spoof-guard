@@ -324,7 +324,8 @@ The QR side covers the PNG decoder across every colour type, bit depth, filter a
 interlacing, plus QR codes in attachments, inline images and data: URIs. DNS is served from
 a fake zone, so the tests run offline. `test/v4.js` covers authenticated scams (fake
 webmail and storage notices, callback, advance-fee and gift-card scams) and the false alarms
-found while tuning them, all modelled on real mail.
+found while tuning them, all modelled on real mail. `test/v5.js` covers a display name that
+hides another address, a forged HELO, DKIM expiry judged at arrival and SPF names ending in a dot.
 
 To tune detection, edit the weights in `lib/analyzer/scoring.js` — all scoring lives there.
 
@@ -367,7 +368,7 @@ lib/
     heuristics-content.js       body / link / attachment signals
     scoring.js                  weights -> score, level, summary, recommendation
 styles/main.less                badge + detail panel styling
-test/run.js, v2.js to v4.js     Node test harnesses
+test/run.js, v2.js to v5.js     Node test harnesses
 test/fixtures/                  DKIM-signed messages, ARC chains, QR images
 ```
 

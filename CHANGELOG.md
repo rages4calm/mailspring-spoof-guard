@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.2 (2026-12-24)
+
+Security fixes from an outside report, each reproduced with a test message first.
+
+- **A display name could hide the real sender.** The From domain was taken from the first
+  address anywhere in the From line, so `"x@evil.example" <boss@mydomain.com>` was judged as
+  mail from evil.example: it passed authentication and scored 0 while every mail client showed
+  boss@mydomain.com. The address in `<>` is now used, and quoted names and comments are
+  ignored. This also brings back the display-name address check, which could never fire.
+- **A forged mail could pick its own connecting server.** An internal relay was recognised
+  by the names in its Received line, and the HELO name is chosen by the sender. Saying
+  "mail.mydomain.com" made the plugin skip the real connection and judge SPF on a forged
+  Received line below it (a forged mail went from 88 to 0). A hop is now skipped only when a
+  name in the receiving organisation resolves back to that hop's IP.
+- **Real mail turned "forged" over time.** DKIM expiry (`x=`) was checked against today, so a
+  7-day signature failed on day 8. Signatures (and ARC seals) are now judged as of arrival,
+  read from the newest Received header, which the user's own server writes.
+- **SPF rejected a valid `include:` that ends in a dot.**
+
+New tests: `test/v5.js` (17), with a 7-day DKIM signature made by mailauth.
+
 ## 0.3.1 (2026-12-20)
 
 Authenticated scams. A phisher who owns the sending domain passes SPF, DKIM and DMARC, and
