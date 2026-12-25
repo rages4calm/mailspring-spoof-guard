@@ -36,6 +36,6 @@
     "thread-popout": true
   },
   "scripts": {
-    "test": "node test/run.js && node test/v2.js && node test/v3.js && node test/v4.js && node test/v5.js"
+    "test": "node test/run.js && node test/v2.js && node test/v3.js && node test/v4.js && node test/v5.js && node test/v6.js"
   }
 }

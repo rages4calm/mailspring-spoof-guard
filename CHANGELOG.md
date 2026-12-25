@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **An encoded display name could still hide the real sender.** Encoded words were decoded
+  before the From line was read, so encoded quotes or brackets around the address made it look
+  like part of the name, and a spoof of your own domain scored 0. The same happened with a
+  quoted mailbox name (`<"boss"@mydomain.com>`).
+- **With two senders in From, the first one is judged again**, as before 0.3.2.
+- **"ann@example.com via Docs" from a verified sender is no longer flagged.** Mailing lists and
+  sharing services write names this way, and `display_name_email_spoof` can fire since 0.3.2.
+  That check now also sees an address in brackets, as in `"Bank <alerts@bank.example>"`.
+- **An IPv6 relay is recognised when its address is written in full** (`2001:db8:0:0:0:0:0:25`).
+
+New tests: `test/v6.js` (23).
+
 ## 0.3.2 (2026-12-24)
 
 Security fixes from an outside report, each reproduced with a test message first.
