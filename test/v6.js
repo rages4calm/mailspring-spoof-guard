@@ -38,8 +38,8 @@ var resolver = {
 };
 var OPTS = { accountEmail: 'me@mydomain.com', trustedDomains: ['mydomain.com'] };
 var DATE = 'Mon, 21 Dec 2026 10:00:00 +0000';
-function mail(from, returnPath, received) {
-  return pipeline.fullAnalysis(['Return-Path: <' + returnPath + '>'].concat(received.map(function (r) { return 'Received: ' + r + '; ' + DATE; }), [
+function mail(from, returnPath, received, extra) {
+  return pipeline.fullAnalysis(['Return-Path: <' + returnPath + '>'].concat(received.map(function (r) { return 'Received: ' + r + '; ' + DATE; }), extra || [], [
     'From: ' + from, 'To: me@mydomain.com', 'Subject: Quick question', 'Date: ' + DATE, 'Message-ID: <2@x>', '',
     'Are you at your desk?',
   ]).join('\r\n'), OPTS, { resolver: resolver, verifyAuth: true });
@@ -61,10 +61,13 @@ function t(fn) { tests.push(fn); }
   ['quoted mailbox name', '"x@evil.example" <"boss"@mydomain.com>'],
   ['quoted mailbox name with a space', '"x@evil.example" <"the boss"@mydomain.com>'],
   ['a second sender', 'The Boss <boss@mydomain.com>, x <x@evil.example>'],
+  ['a second sender, listed last', 'x <x@evil.example>, The Boss <boss@mydomain.com>'],
+  ['a second sender, comma in a quoted name', '"Ops, x@evil.example" <x@evil.example>, <boss@mydomain.com>'],
 ].forEach(function (c) {
   t(function () {
     return mail(c[1], 'x@evil.example', EVIL).then(function (r) {
-      check('own-domain spoof caught: ' + c[0], r.details.fromDomain === 'mydomain.com' && has(r, 'internal_spoof') && r.level === 'very-high', summary(r));
+      var ownFirst = c[0].indexOf('second sender,') === -1;
+      check('own-domain spoof caught: ' + c[0], (!ownFirst || r.details.fromDomain === 'mydomain.com') && has(r, 'internal_spoof') && r.level === 'very-high', summary(r));
     });
   });
 });
@@ -79,9 +82,24 @@ function t(fn) { tests.push(fn); }
 });
 // Mailing lists and sharing services put the writer's address in the name.
 var VIA = '"\'jane@acme.example\' via Docs" <share@docs.example>';
+var LIST = ['List-Id: <docs.docs.example>'];
+t(function () {
+  return mail(VIA, 'share@docs.example', DOCS, LIST).then(function (r) {
+    check('"jane@acme.example via Docs" from a verified list is clean', r.details.auth.trusted && r.levelRank === 0, summary(r));
+  });
+});
+// Authentication only proves the sender owns its own domain, which anyone can.
 t(function () {
   return mail(VIA, 'share@docs.example', DOCS).then(function (r) {
-    check('"jane@acme.example via Docs" from a verified service is clean', r.details.auth.trusted && r.levelRank === 0, summary(r));
+    check('"via" from a verified sender that is not a list is still flagged', has(r, 'display_name_email_spoof'), summary(r));
+  });
+});
+[['your own domain', '"ceo@mydomain.com via Docs" <share@docs.example>'],
+ ['a well-known brand', '"security@paypal.com via Support" <share@docs.example>']].forEach(function (c) {
+  t(function () {
+    return mail(c[1], 'share@docs.example', DOCS, LIST).then(function (r) {
+      check('"via" never excuses a name showing ' + c[0] + ', even from a list', has(r, 'display_name_email_spoof'), summary(r));
+    });
   });
 });
 t(function () {
@@ -92,6 +110,8 @@ t(function () {
 t(function () {
   var r = analyzer.analyzeMessage({ from: [{ name: "'jane@acme.example' via Docs", email: 'share@docs.example' }], subject: 'hi', body: '' }, OPTS);
   check('"jane@acme.example via Docs" is not flagged before its headers are read', !has(r, 'display_name_email_spoof'), summary(r));
+  r = analyzer.analyzeMessage({ from: [{ name: 'ceo@mydomain.com via Docs', email: 'share@docs.example' }], subject: 'hi', body: '' }, OPTS);
+  check('"ceo@mydomain.com via Docs" is flagged before its headers are read', has(r, 'display_name_email_spoof'), summary(r));
   r = analyzer.analyzeMessage({ from: [{ name: '" <x@evil.example> "', email: 'boss@mydomain.com' }], subject: 'hi', body: '' }, OPTS);
   check('quotes in a contact name do not change the sender', r.details.fromDomain === 'mydomain.com', summary(r));
   return Promise.resolve();
@@ -106,6 +126,13 @@ t(function () {
   ].forEach(function (c) {
     check('read from ' + c[0], domains.extractEmail(c[0]) === c[1] && domains.extractDomain(c[0]) === 'x.example' && domains.extractDisplayName(c[0]) === c[2],
       domains.extractEmail(c[0]) + ' | ' + domains.extractDisplayName(c[0]));
+  });
+  [
+    ['Bob <bob@x.example>', ['bob@x.example']], ['"Doe, Bob" <bob@x.example>', ['bob@x.example']],
+    ['A <a@x.example>, b@y.example', ['a@x.example', 'b@y.example']], ['"a@x.example, b@y.example" <c@z.example>', ['c@z.example']],
+  ].forEach(function (c) {
+    var got = domains.extractAllEmails(c[0]);
+    check('all senders in ' + c[0], JSON.stringify(got) === JSON.stringify(c[1]), JSON.stringify(got));
   });
   return Promise.resolve();
 });

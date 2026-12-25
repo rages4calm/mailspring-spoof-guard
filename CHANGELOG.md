@@ -1,18 +1,28 @@
 # Changelog
 
-## Unreleased
+## 0.3.3 (2026-12-24)
+
+More From-line fixes from the same outside reporter (pull request #2, by @g8x0), plus two
+holes found while reviewing it.
 
 - **An encoded display name could still hide the real sender.** Encoded words were decoded
   before the From line was read, so encoded quotes or brackets around the address made it look
   like part of the name, and a spoof of your own domain scored 0. The same happened with a
   quoted mailbox name (`<"boss"@mydomain.com>`).
-- **With two senders in From, the first one is judged again**, as before 0.3.2.
-- **"ann@example.com via Docs" from a verified sender is no longer flagged.** Mailing lists and
-  sharing services write names this way, and `display_name_email_spoof` can fire since 0.3.2.
-  That check now also sees an address in brackets, as in `"Bank <alerts@bank.example>"`.
+- **Every sender in a From line is checked.** 0.3.2 judged only the last address and the
+  pull request only the first, so whichever order the attacker chose, a sender on your own
+  domain could ride along unchecked. Authentication only ever vouches for one domain, so any
+  other sender on your own domain now raises `internal_spoof`, and listing more than one
+  sender is a signal of its own (`multiple_from`).
+- **"ann@example.com via Docs" from a mailing list is no longer flagged.** Lists write names this
+  way, and `display_name_email_spoof` can fire since 0.3.2. Passing authentication is not
+  enough for the exemption, because anyone can authenticate their own domain: the mail must
+  come from a list (`List-Id`), and a name showing your own domain or a well-known brand is
+  never excused. That check now also sees an address in brackets, as in
+  `"Bank <alerts@bank.example>"`.
 - **An IPv6 relay is recognised when its address is written in full** (`2001:db8:0:0:0:0:0:25`).
 
-New tests: `test/v6.js` (23).
+New tests: `test/v6.js` (33).
 
 ## 0.3.2 (2026-12-24)
 

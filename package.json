@@ -1,7 +1,7 @@
 {
   "name": "mailspring-spoof-guard",
   "main": "./lib/main",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Detects spoofed, phishing, scam and spam email in Mailspring. Verifies SPF, DKIM, DMARC and ARC itself, reads QR codes in images, and shows a risk score with the reasons behind it.",
   "license": "MIT",
   "author": "Carl Prewitt JR",
