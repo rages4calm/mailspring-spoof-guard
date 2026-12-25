@@ -137,6 +137,25 @@ t(function () {
   return Promise.resolve();
 });
 
+// --- one character split across two encoded words ----------------------------------
+t(function () {
+  var mime = require('../lib/analyzer/mime');
+  function hv(name, value) { return mime.parseMessage(name + ': ' + value + '\r\n\r\nx').headers[name][0]; }
+  var b = Buffer.from('Zo\u00eb M\u00fcller');
+  var b64 = '=?utf-8?B?' + b.slice(0, 3).toString('base64') + '?= =?utf-8?B?' + b.slice(3).toString('base64') + '?=';
+  var q = '=?UTF-8?Q?Zo=C3?=\r\n =?utf-8?Q?=AB_M=C3=BCller?=';
+  [
+    ['base64 name split inside "\u00eb"', hv('From', b64 + ' <zoe@x.example>'), 'Zo\u00eb M\u00fcller <zoe@x.example>'],
+    ['Q name split inside "\u00eb", folded', hv('From', q + ' <zoe@x.example>'), 'Zo\u00eb M\u00fcller <zoe@x.example>'],
+    ['subject split inside "\u00eb"', hv('Subject', b64), 'Zo\u00eb M\u00fcller'],
+    ['two charsets side by side', hv('Subject', '=?utf-8?Q?caf=C3=A9?= =?iso-8859-1?Q?_na=EFve?='), 'caf\u00e9 na\u00efve'],
+    ['encoded quote still neutral in a joined run', hv('From', '=?utf-8?Q?A_=22?= =?utf-8?Q?B?= <a@x.example>'), 'A  B <a@x.example>'],
+  ].forEach(function (c) {
+    check('decoded: ' + c[0], c[1] === c[2], JSON.stringify(c[1]));
+  });
+  return Promise.resolve();
+});
+
 // --- the same IPv6 address can be written in more than one way -------------------------
 t(function () {
   return mail('Bank <alerts@bank.example>', 'x@bank.example', [

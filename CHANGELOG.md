@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.4 (2026-12-24)
+
+- **Accented names no longer come out garbled.** Senders often split one character's bytes
+  across two encoded words, so "Zoë Müller" showed as "Zo�� Müller". Neighbouring encoded
+  words in the same character set are now joined before decoding, in names and subjects alike.
+  Display only: no score changes.
+
+New tests: 5 more in `test/v6.js` (38).
+
 ## 0.3.3 (2026-12-24)
 
 More From-line fixes from the same outside reporter (pull request #2, by @g8x0), plus two

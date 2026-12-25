@@ -326,7 +326,7 @@ a fake zone, so the tests run offline. `test/v4.js` covers authenticated scams (
 webmail and storage notices, callback, advance-fee and gift-card scams) and the false alarms
 found while tuning them, all modelled on real mail. `test/v5.js` covers a display name that
 hides another address, a forged HELO, DKIM expiry judged at arrival and SPF names ending in a dot.
-`test/v6.js` covers encoded and quoted names, several senders in one From line, and "via" names.
+`test/v6.js` covers encoded and quoted names (including accents split across encoded words), several senders in one From line, and "via" names.
 
 To tune detection, edit the weights in `lib/analyzer/scoring.js` — all scoring lives there.
 
